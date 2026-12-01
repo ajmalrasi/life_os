@@ -14,7 +14,8 @@ DETAILS_PARSER_VERSION = 2
 _PAYMENT = re.compile(r"payment received|cc payment|card payment|bbps payment|autopay", re.I)
 _EMI = re.compile(r"\bemi\b|\binstal+ment\b|\binstallment\b|\bflexipay\b", re.I)
 _FEE_INTEREST = re.compile(
-    r"\binterest\b|finance charge|processing fee|late fee|annual fee|gst|igst|surcharge|markup",
+    r"\binterest\b|finance charge|processing fee|late fee|annual fee|membership fee|"
+    r"gst|igst|goods\s*(?:&|and)\s*services? tax|surcharge|markup",
     re.I,
 )
 _CASH = re.compile(r"cash advance|atm cash|cash withdrawal", re.I)

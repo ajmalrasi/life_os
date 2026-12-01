@@ -9,6 +9,7 @@ from app.services.statement_parsers.axis import AxisStatementParser
 from app.services.statement_parsers.base import ParsedStatement, StatementTxn
 from app.services.statement_parsers.hdfc import HdfcStatementParser
 from app.services.statement_parsers.icici import IciciStatementParser
+from app.services.statement_parsers.rbl import RblStatementParser
 from app.services.statement_parsers.sbi import SbiStatementParser
 
 # Only credit-card statement PDFs belong in the active collector. Savings/current
@@ -18,6 +19,7 @@ _REGISTRY = [
     AxisStatementParser(),
     IciciStatementParser(),
     SbiStatementParser(),
+    RblStatementParser(),
 ]
 
 

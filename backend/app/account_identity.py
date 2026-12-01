@@ -41,6 +41,7 @@ class CanonicalAccount:
 _REGISTRY: tuple[CanonicalAccount, ...] = (
     CanonicalAccount(bank="ICICI", last4="0010", label="ICICI Amazon Pay ..0010"),
     CanonicalAccount(bank="SBI", last4="1970", label="SBI Card ..1970"),
+    CanonicalAccount(bank="RBL", last4="3132", label="RBL Bank Credit Card ..3132"),
 )
 
 _LAST4_RE = re.compile(r"\.\.\s*(\d+)\s*$")

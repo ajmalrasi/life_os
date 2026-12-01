@@ -6,6 +6,7 @@ the known schemes (verified against real statements):
 
 - HDFC / Axis: first 4 letters of name UPPER + DDMM   -> AJMA0107
 - ICICI:       first 4 letters of name lower + DDMM   -> ajma0107
+- RBL:         first 4 letters of name UPPER + DDMMYY
 - SBI:         bank-specific; supply via ``cc_pdf_password_overrides``
                (comma-separated ``bank:password`` pairs, e.g. ``sbi:0107...``)
 
@@ -16,6 +17,11 @@ still opens as long as one candidate matches.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pdfplumber.page import Page
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +32,8 @@ def password_candidates(name: str, dob_ddmmyyyy: str, overrides: dict[str, str],
         cands.append(overrides[bank])
     first4 = (name.strip()[:4] if name else "").replace(" ", "")
     ddmm = dob_ddmmyyyy[:4] if dob_ddmmyyyy else ""
+    if bank == "rbl" and first4 and len(dob_ddmmyyyy) == 8:
+        cands.append(first4.upper() + ddmm + dob_ddmmyyyy[-2:])
     if first4 and ddmm:
         cands += [first4.upper() + ddmm, first4.lower() + ddmm]
     if dob_ddmmyyyy:
@@ -45,7 +53,11 @@ def parse_overrides(raw: str) -> dict[str, str]:
     return out
 
 
-def extract_pdf_text(pdf_path: str, passwords: list[str]) -> str | None:
+def extract_pdf_text(
+    pdf_path: str,
+    passwords: list[str],
+    page_text: Callable[[Page], str] | None = None,
+) -> str | None:
     """Decrypt (trying passwords in order; '' first for unencrypted) and
     return the full extracted text, or None if nothing opens it."""
     import pikepdf
@@ -69,7 +81,10 @@ def extract_pdf_text(pdf_path: str, passwords: list[str]) -> str | None:
 
     try:
         with pdfplumber.open(decrypted) as doc:
-            return "\n".join((page.extract_text() or "") for page in doc.pages)
+            return "\n".join(
+                (page_text(page) if page_text else page.extract_text()) or ""
+                for page in doc.pages
+            )
     except Exception as exc:
         logger.warning("pdf text extraction failed (%s): %s", pdf_path, exc)
         return None

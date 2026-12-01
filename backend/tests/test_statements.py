@@ -20,7 +20,7 @@ def test_active_statement_registry_contains_only_credit_cards():
 
     parsers = get_statement_parsers()
 
-    assert {parser.bank for parser in parsers} == {"hdfc", "axis", "icici", "sbi"}
+    assert {parser.bank for parser in parsers} == {"hdfc", "axis", "icici", "sbi", "rbl"}
     assert all(not parser.bank.endswith("_acct") for parser in parsers)
 
 

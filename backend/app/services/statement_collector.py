@@ -124,13 +124,13 @@ class StatementCollector:
                 logger.warning("statement download failed: %s %s", parser.bank, message_id)
                 return None
             pws = password_candidates(self.owner_name, self.owner_dob, self.overrides, parser.bank)
-            text = extract_pdf_text(pdf_path, pws)
+            text = extract_pdf_text(pdf_path, pws, getattr(parser, "extract_page_text", None))
         if not text:
             logger.warning("statement unreadable (bad password?): %s %s", parser.bank, message_id)
             return None
 
         parsed = parser.parse(text, filename=att.get("filename", ""))
-        if parsed.total_due is None and not parsed.line_items:
+        if parsed is None or (parsed.total_due is None and not parsed.line_items):
             logger.info("attachment parsed empty, skipping: %s %s", parser.bank, att.get("filename"))
             return None
         # Same card+date already stored (e.g. resent email) -> skip.
