@@ -12,12 +12,14 @@ from app.services.expense_parsers.base import ParsedTxn, Parser, ParserUnavailab
 from app.services.expense_parsers.card_purchase_alerts import AxisAmexPurchaseParser, RblCardPurchaseParser
 from app.services.expense_parsers.hdfc_bank_upi import HdfcBankUpiParser
 from app.services.expense_parsers.hdfc_diners_live import HdfcDinersLiveParser
+from app.services.expense_parsers.hdfc_smartpay import HdfcSmartPayParser
 from app.services.expense_parsers.hdfc_upi import HdfcUpiParser
 from app.services.expense_parsers.llm_bank_parser import LlmBankParser
 
 _REGISTRY: list[Parser] = [
     HdfcUpiParser(),
     HdfcDinersLiveParser(),
+    HdfcSmartPayParser(),
     HdfcBankUpiParser(),
     AxisBankUpiParser(),
     AxisAmexPurchaseParser(),

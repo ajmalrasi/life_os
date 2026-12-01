@@ -46,6 +46,7 @@ _CATEGORY_RULES: list[tuple[str, re.Pattern]] = [
     # EMI must precede merchant categories: Axis descriptions can end in
     # "DEPT STORES", which otherwise mislabels the installment as shopping.
     ("emi", re.compile(r"\bemi\b|\binstal+ment\b|\binstallment\b|\bflexipay\b", re.I)),
+    ("utilities", re.compile(r"\bksebl?\b|\bkerala\s+state\s+electricity\s+board\b", re.I)),
     ("fuel", re.compile(r"petro|fuel|hpcl|bpcl", re.I)),
     ("vehicle", re.compile(r"car\s*(service|repair|wash)|vehicle|automotive|garage|tyres?|tires?|wheel\s*alignment|motor\s*works", re.I)),
     ("insurance", re.compile(r"insurance|policy\s*premium|lic\s+of\s+india|lombard|acko", re.I)),
