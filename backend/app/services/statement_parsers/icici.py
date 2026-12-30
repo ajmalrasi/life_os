@@ -15,6 +15,7 @@ Note: some ICICI PDFs render header words with doubled glyphs
 from __future__ import annotations
 
 import re
+from pdfplumber.page import Page
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -45,15 +46,61 @@ def _dedouble(s: str) -> str:
     return s
 
 
+def _decode_summary(words: list[dict], labels: list[dict]) -> str:
+    alphabets = {"VartaSet2": "QHIJKLMNOP", "VartaSet3": "ARSTUVWXYZ"}
+    # Match the two fields by their printed labels, never by transaction sums.
+    fields = []
+    for label in ("Total", "Minimum"):
+        anchors = [w for w in labels if w["text"] == label and w["x0"] < 180
+                   and any(x["text"] == "due" and abs(x["top"] - w["top"]) < 2
+                           and w["x0"] < x["x0"] < 185 for x in labels)]
+        if len(anchors) != 1:
+            raise ValueError("ICICI summary label missing or ambiguous")
+        candidates = [w for w in words if w["x0"] < 180 and 5 < w["top"] - anchors[0]["top"] < 18]
+        if len(candidates) != 1:
+            raise ValueError("ICICI summary value missing or ambiguous")
+        word = candidates[0]
+        alphabet = alphabets.get(word["fontname"].split("_")[0])
+        if not alphabet:
+            raise ValueError("Unsupported ICICI amount font")
+        value = word["text"].translate(str.maketrans(alphabet, "0123456789"))
+        if any(c not in alphabet + ",." for c in word["text"]) or not re.fullmatch(
+            r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{2})*,[0-9]{3})\.[0-9]{2}", value
+        ):
+            raise ValueError("Unsupported ICICI amount")
+        fields.append(f"{label} Amount due\n`{value}")
+    return "\n".join(fields)
+
+
 class IciciStatementParser:
     bank = "icici"
     gmail_query = "from:credit_cards@icici.bank.in subject:statement has:attachment"
 
+    @staticmethod
+    def extract_page_text(page: Page) -> str:
+        # In the layered template the accessibility copy overlaps visible text.
+        # Only the visible Varta amount fonts use these digit alphabets.
+        text = page.extract_text() or ""
+        if page.page_number != 1 or "Total Amount due" not in text or "Statement period" not in text:
+            return text
+        amounts = page.filter(lambda obj: "VartaSet" in obj.get("fontname", ""))
+        if not amounts.chars:
+            return text
+        summary = _decode_summary(amounts.extract_words(extra_attrs=["fontname"]), page.extract_words())
+        # The table's plain text layer has decimal amounts and duplicated glyphs.
+        # Keep the statement headers and extract just the serial-numbered rows.
+        table = page.dedupe_chars().filter(
+            lambda obj: obj.get("fontname") == "Mulish-SemiBold" and obj["x0"] > page.width * 0.33
+        )
+        rows = [line for line in table.extract_text().splitlines()
+                if re.match(r"^\d{2}/\d{2}/\d{4}\s+\d{8,}\s", line)]
+        return "\n".join([summary, text, *rows])
+
     def parse(self, text: str, filename: str = "") -> ParsedStatement:
-        m = re.search(r"Retail_(\w+)_A", filename)
+        m = re.search(r"Retail_([^_.]+)_(?:A|NORM)(?:\.|$)", filename, re.I)
         label = f"ICICI {m.group(1)}" if m else "ICICI Card"
 
-        m = re.search(r"\d{4}X{4,}(\d{4})", text)
+        m = re.search(r"\d{4}X{4,}(\d{4})", filename) or re.search(r"\d{4}X{4,}(\d{4})", text)
         last4 = m.group(1) if m else None
 
         m = re.search(r"Total Amount due\s*\n`?([\d,]+\.\d{2})", text, re.I)

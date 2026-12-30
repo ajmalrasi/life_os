@@ -65,3 +65,14 @@ test('card spending uses purchase month, merges label variants, and keeps bank U
  assert.deepEqual(groupCardSpending(transactions,{...settings,bank:'all-bank'},september),[]);
  assert.deepEqual(groupCardSpending(transactions,{...settings,selected:['shopping']},september),[]);
 });
+
+
+test('Cards reports unresolved imports even if other statements synced',async()=>{
+ const {statementWarning}=await import('./public/money.mjs');
+ const status={source:'statements',import_failures:['icici','icici']};
+ const sources={sources:[status]};
+ assert.match(statementWarning(sources),/ICICI · 2 statements failed to import/);
+ status.import_failures=[];
+ assert.equal(statementWarning(sources),'');
+ assert.match(statementWarning(null,true),/incomplete/);
+});

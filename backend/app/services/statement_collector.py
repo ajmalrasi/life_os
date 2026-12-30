@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
-from app.models.card_statement import CardStatement
+from app.models.card_statement import CardStatement, StatementImportFailure
 from app.repositories.expense_repo import ExpenseRepository
 from app.repositories.statement_repo import StatementRepository
 from app.services.expense_parsers.base import ParsedTxn
@@ -83,22 +83,34 @@ class StatementCollector:
 
         for parser in parsers:
             query = f"{parser.gmail_query} newer_than:{self.window_days}d"
-            for meta in self.client.search(query, max_results=_MAX_EMAILS_PER_BANK):
-                message_id = meta.get("id")
-                if not message_id:
-                    continue
+            pending = {
+                row.message_id: row for row in self.db.query(StatementImportFailure)
+                .filter_by(bank=parser.bank).all()
+            }
+            messages = self.client.search(query, max_results=_MAX_EMAILS_PER_BANK)
+            ids = dict.fromkeys(meta["id"] for meta in messages if meta.get("id"))
+            # Retry unresolved messages even after the rolling search window moves on.
+            for message_id in dict.fromkeys([*ids, *pending]):
                 emails_seen += 1
-                if not self.repo.message_needs_processing(message_id, DETAILS_PARSER_VERSION):
+                failure = pending.get(message_id)
+                if not failure and not self.repo.message_needs_processing(message_id, DETAILS_PARSER_VERSION):
                     continue
-                for att in self.client.list_pdf_attachments(message_id):
+                attachments = self.client.list_pdf_attachments(message_id)
+                failed = not attachments
+                for att in attachments:
                     result = self._ingest_pdf(parser, message_id, att)
                     if result is None:
+                        failed = True
                         continue
                     details_stored += result.details_stored
                     ingested += result.emi_ingested
                     if result.created:
                         new_stmts += 1
                         created.append(result.statement)
+                if failed and not failure:
+                    self.db.add(StatementImportFailure(bank=parser.bank, message_id=message_id))
+                elif failure and not failed:
+                    self.db.delete(failure)
 
         self.db.commit()
         return StatementSyncReport(
@@ -129,7 +141,15 @@ class StatementCollector:
             logger.warning("statement unreadable (bad password?): %s %s", parser.bank, message_id)
             return None
 
-        parsed = parser.parse(text, filename=att.get("filename", ""))
+        try:
+            parsed = parser.parse(text, filename=att.get("filename", ""))
+        except (ValueError, ArithmeticError):
+            logger.warning("Invalid statement fields: %s %s", parser.bank, message_id)
+            return None
+        if parser.bank == "icici" and (not parsed or not parsed.card_last4 or not parsed.statement_date
+                                       or parsed.total_due is None or not parsed.due_date):
+            logger.warning("Incomplete ICICI bill: %s", message_id)
+            return None
         if parsed is None or (parsed.total_due is None and not parsed.line_items):
             logger.info("attachment parsed empty, skipping: %s %s", parser.bank, att.get("filename"))
             return None

@@ -72,7 +72,7 @@ def test_all_sources_present_with_expected_shape(client):
     sources = _status_by_source(payload)
     assert {"bank_mail", "statements", "priority_mail", "sleep_vitals", "model"} == set(sources)
     for status in sources.values():
-        assert set(status) == {"source", "last_success_at", "last_attempt_at", "last_error", "stale"}
+        assert set(status) == {"source", "last_success_at", "last_attempt_at", "last_error", "stale", "import_failures"}
 
 
 def test_fresh_data_sources_are_not_stale(client):

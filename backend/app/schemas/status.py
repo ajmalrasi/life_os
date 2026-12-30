@@ -11,6 +11,7 @@ class SourceStatusOut(BaseModel):
     last_attempt_at: datetime | None
     last_error: str | None
     stale: bool
+    import_failures: list[str] = []
 
     # The DB session runs in Asia/Kolkata (see AGENTS.md §5), so a raw column
     # read (CollectorState.updated_at, HealthRecord.created_at, ...) comes

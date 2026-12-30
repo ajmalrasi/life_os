@@ -93,3 +93,13 @@ class CardStatementItem(Base):
     direction: Mapped[str] = mapped_column(String(8))
     item_type: Mapped[str] = mapped_column(String(24), default="purchase")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StatementImportFailure(Base):
+    """Unresolved statement mail. Keep filenames and PDF contents out of status."""
+
+    __tablename__ = "statement_import_failures"
+
+    bank: Mapped[str] = mapped_column(String(16), primary_key=True)
+    message_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    first_failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

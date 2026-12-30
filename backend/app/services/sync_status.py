@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import utcnow
-from app.models.card_statement import CardStatement
+from app.models.card_statement import CardStatement, StatementImportFailure
 from app.models.health import HealthRecord
 from app.models.mail import MailSyncState
 from app.models.sync_state import CollectorState
@@ -41,6 +41,7 @@ class SourceStatus:
     last_attempt_at: datetime | None
     last_error: str | None
     stale: bool
+    import_failures: tuple[str, ...] = ()
 
 
 def _hours_since(dt: datetime | None) -> float | None:
@@ -101,12 +102,16 @@ def _statements_status(db: Session, attempts: SyncAttemptRepository, stale_days:
         if newest_statement_date
         else None
     )
+    failures = tuple(
+        bank for (bank,) in db.query(StatementImportFailure.bank).order_by(StatementImportFailure.bank)
+    )
     return SourceStatus(
         source=SOURCE_STATEMENTS,
+        import_failures=failures,
         last_success_at=newest_at,
         last_attempt_at=row.last_attempt_at if row else None,
         last_error=row.last_error if row else None,
-        stale=_attempt_failed(row) or age_days is None or age_days > stale_days,
+        stale=bool(failures) or _attempt_failed(row) or age_days is None or age_days > stale_days,
     )
 
 

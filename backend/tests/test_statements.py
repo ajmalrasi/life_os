@@ -664,3 +664,60 @@ def test_marking_statement_paid_removes_it_from_upcoming_dues(client):
     assert restored.status_code == 200
     assert restored.json()["paid_at"] is None
     assert len(client.get("/statements/analysis").json()["cards"]) == 1
+
+
+def test_icici_layered_amounts_use_visible_font_and_filename():
+    from app.services.statement_parsers.icici import _decode_summary
+
+    labels = [
+        {"text": text, "x0": x, "top": y}
+        for y, name in [(269, "Total"), (309, "Minimum")]
+        for text, x in [(name, 80), ("due", 132)]
+    ]
+    for font, encoded, minimum in [("VartaSet2", "H,IJK.LM", "HQQ.QQ"),
+                                   ("VartaSet3", "R,STU.VW", "RAA.AA")]:
+        words = [{"top": y, "x0": 90, "fontname": font + "_Bold", "text": val}
+                 for y, val in [(279, encoded), (319, minimum)]]
+        text = _decode_summary(words, labels) + "\n1234XXXXXXXX9999"
+        bill = IciciStatementParser().parse(text, "1234XXXXXXXX0123_123_Retail_Amazon_A.pdf")
+        assert bill.card_last4 == "0123"
+        assert bill.total_due == Decimal("1234.56")
+        assert bill.min_due == Decimal("100")
+
+
+def test_failed_statement_visible_until_successful_retry(client, monkeypatch):
+    from app.database import SessionLocal
+    from app.services.statement_collector import StatementCollector
+
+    class Mail:
+        def is_available(self):
+            return True
+
+        def search(self, query, max_results):
+            return [{"id": "bad-import"}] if "icici" in query else []
+
+        def list_pdf_attachments(self, message_id):
+            return [{"attachmentId": "a", "filename": "1234XXXXXXXX1234_1_Retail_Coral_A.pdf"}]
+
+        def download_attachment(self, *args):
+            return True
+
+    mail = Mail()
+    with SessionLocal() as db:
+        collector = StatementCollector(db, mail, "Fixture", "01011990")
+        monkeypatch.setattr("app.services.statement_collector.extract_pdf_text", lambda *_: "unreadable")
+        assert collector.sync().statements_new == 0
+        collector.sync()
+        status = _statement_status(client)
+        assert status["import_failures"] == ["icici"]
+        assert status["stale"]
+        monkeypatch.setattr(mail, "search", lambda *a, **kw: [])
+        monkeypatch.setattr("app.services.statement_collector.extract_pdf_text", lambda *_: _ICICI)
+        assert collector.sync().statements_new == 1
+        assert _statement_status(client)["import_failures"] == []
+        assert collector.sync().statements_new == 0
+
+
+def _statement_status(client):
+    sources = client.get("/status/sync").json()["sources"]
+    return next(s for s in sources if s["source"] == "statements")
