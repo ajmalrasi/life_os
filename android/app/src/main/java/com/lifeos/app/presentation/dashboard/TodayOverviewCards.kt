@@ -240,7 +240,7 @@ private fun MoneyTile(label: String, amount: BigDecimal, modifier: Modifier = Mo
 @Composable
 private fun IncomeBar(share: Double, projected: Double, goalLine: Double?) {
     val spent = share.coerceIn(0.0, 1.0).toFloat()
-    val ahead = projected.coerceIn(share, 1.0).toFloat()
+    val ahead = projected.toFloat().coerceIn(spent, 1f)
     Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.CenterStart) {
         Box(
             Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
