@@ -76,3 +76,11 @@ test('Cards reports unresolved imports even if other statements synced',async()=
  assert.equal(statementWarning(sources),'');
  assert.match(statementWarning(null,true),/incomplete/);
 });
+
+
+test('zero balance statements have no payment due even after the deadline',async()=>{
+ const {billStatus}=await import('./public/money.mjs');
+ assert.equal(billStatus({total_due:'0.00',status:'overdue'}),'No payment due');
+ assert.equal(billStatus({total_due:null,status:'unknown'}),'unknown');
+ assert.equal(billStatus({total_due:'620.00',status:'upcoming'}),'upcoming');
+});

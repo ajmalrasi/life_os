@@ -113,6 +113,25 @@ def test_axis_parser():
     assert [i.direction for i in p.line_items] == ["credit", "debit"]
 
 
+def test_axis_amex_zero_balance_without_debit_markers():
+    text = """Axis Bank Amex Privilege Credit Card Statement
+123456******1234
+Total Payment Due Minimum Payment Due Statement Period Payment Due Date Statement Generation Date
+0.00 0.00 10/10/2026 - 10/12/2026 30/12/2026 10/12/2026
+=Total Payment Due
+0.00 620.00 0.00 620.00 0.00 0.00 0.00
+13/11/2026 ONLINE PURCHASE 620.00 Dr
+30/11/2026 MB PAYMENT 620.00 Cr
+"""
+    bill = AxisStatementParser().parse(text)
+    assert bill.total_due == bill.min_due == Decimal("0.00")
+    assert bill.period_start == date(2026, 10, 10)
+    assert bill.period_end == bill.statement_date == date(2026, 12, 10)
+    assert bill.due_date == date(2026, 12, 30)
+    assert bill.total_spend == Decimal("620.00")
+    assert [row.direction for row in bill.line_items] == ["debit", "credit"]
+
+
 def test_icici_parser_uses_filename_for_label():
     p = IciciStatementParser().parse(_ICICI, filename="6528XXXXXXXX3006_925424_Retail_Coral_A.pdf")
     assert p.card_label == "ICICI Coral"

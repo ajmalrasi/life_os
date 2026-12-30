@@ -146,9 +146,11 @@ class StatementCollector:
         except (ValueError, ArithmeticError):
             logger.warning("Invalid statement fields: %s %s", parser.bank, message_id)
             return None
-        if parser.bank == "icici" and (not parsed or not parsed.card_last4 or not parsed.statement_date
-                                       or parsed.total_due is None or not parsed.due_date):
-            logger.warning("Incomplete ICICI bill: %s", message_id)
+        if parser.bank in {"icici", "axis"} and (
+            not parsed or not parsed.card_last4 or not parsed.statement_date
+            or parsed.total_due is None or not parsed.due_date
+        ):
+            logger.warning("Incomplete bill: %s %s", parser.bank, message_id)
             return None
         if parsed is None or (parsed.total_due is None and not parsed.line_items):
             logger.info("attachment parsed empty, skipping: %s %s", parser.bank, att.get("filename"))

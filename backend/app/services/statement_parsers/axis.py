@@ -16,10 +16,16 @@ from app.services.statement_parsers.base import ParsedStatement, StatementTxn
 
 _LINE = re.compile(r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+([\d,]+\.\d{2})\s+(Dr|Cr)\b", re.M)
 
+# Axis omits the debit marker on zero balances, including the minimum due.
+_DUE = r"([\d,]+\.\d{2} Dr|0\.00)"
 _SUMMARY = re.compile(
-    r"([\d,]+\.\d{2}) Dr\s+([\d,]+\.\d{2}) Dr\s+"
+    rf"(?m)^[ \t]*{_DUE}\s+{_DUE}\s+"
     r"(\d{2}/\d{2}/\d{4}) - (\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})"
 )
+
+
+def _amount(raw: str) -> Decimal:
+    return Decimal(raw.removesuffix(" Dr").replace(",", ""))
 
 
 def _d(raw: str) -> date | None:
@@ -44,8 +50,8 @@ class AxisStatementParser:
         period_start = period_end = due_date = stmt_date = None
         m = _SUMMARY.search(text)
         if m:
-            total_due = Decimal(m.group(1).replace(",", ""))
-            min_due = Decimal(m.group(2).replace(",", ""))
+            total_due = _amount(m.group(1))
+            min_due = _amount(m.group(2))
             period_start, period_end = _d(m.group(3)), _d(m.group(4))
             due_date, stmt_date = _d(m.group(5)), _d(m.group(6))
 
@@ -56,7 +62,7 @@ class AxisStatementParser:
             text,
             re.S,
         )
-        total_spend = Decimal(m.group(1).replace(",", "")) if m else None
+        total_spend = _amount(m.group(1)) if m else None
 
         items: list[StatementTxn] = []
         for dm, desc, amt, drcr in _LINE.findall(text):
