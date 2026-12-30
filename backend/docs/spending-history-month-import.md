@@ -184,3 +184,8 @@ remain separate and unresolved. Only currently staged candidate months are
 covered; Sep 2022–Sep 2023 still needs month parsing. Private source comparisons,
 approved files and backups remain outside Git under
 `/home/ajmalrasi/lifeos-maintenance/spending-history/2026-11-01-hdfc-historical-upi-correction*`.
+
+
+## DeepSeek in-place validation update (November 1, 2026)
+
+DeepSeek re-extracted the 2,527 source-bound imported rows from October 2023–April 2026. Of 2,326 core-field matches, 1,024 rows had quote-supported counterparty/reference corrections. A guarded update changed 1,023 existing rows in place; one linked row was held. It updated 966 counterparties and 655 references (598 rows had both), with no inserts/deletes and no changes to transaction core fields, IDs, categories, overrides, or dedup keys. The ledger stayed at 4,322 rows and the targeted source IDs remained unique. The 125 review cases were not changed. This validates only imported month manifests through April 2026; it does not cover May–October 2026 or reconcile statement PDFs. Private evidence and the pre-update backup are recorded in the DeepSeek audit archive and Jetson backup directory.

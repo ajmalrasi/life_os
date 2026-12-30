@@ -69,6 +69,7 @@ class AxisStatementParser:
                     description=desc.strip(),
                     amount=Decimal(amt.replace(",", "")),
                     direction="credit" if drcr == "Cr" else "debit",
+                    card_last4=last4,
                 )
             )
 

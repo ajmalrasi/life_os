@@ -25,6 +25,10 @@ _LINE = re.compile(
     r"^(\d{2}/\d{2}/\d{4})\s+\d{8,}\s+(.+?)\s+(-?\d+)\s+([\d,]+\.\d{2})(\s+CR)?\s*$",
     re.M,
 )
+_NO_POINTS_LINE = re.compile(
+    r"^(\d{2}/\d{2}/\d{4})\s+\d{8,}\s+(.+?)\s+([\d,]+\.\d{2})(\s+CR)?\s*$", re.M
+)
+_DATE_SERIAL = re.compile(r"\b\d{2}/\d{2}/\d{4}\s+\d{8,}\s+")
 
 
 def _d(raw: str) -> date | None:
@@ -100,11 +104,13 @@ class IciciStatementParser:
         m = re.search(r"Retail_([^_.]+)_(?:A|NORM)(?:\.|$)", filename, re.I)
         label = f"ICICI {m.group(1)}" if m else "ICICI Card"
 
-        m = re.search(r"\d{4}X{4,}(\d{4})", filename) or re.search(r"\d{4}X{4,}(\d{4})", text)
+        m = re.search(r"\d{4}X{4,}(\d{4})", filename)
+        if not m:
+            m = re.search(r"\d{4}X{4,}(\d{4})", text)
         last4 = m.group(1) if m else None
 
-        m = re.search(r"Total Amount due\s*\n`?([\d,]+\.\d{2})", text, re.I)
-        total_due = Decimal(m.group(1).replace(",", "")) if m else None
+        m = re.search(r"Total Amount due\s*\n`?([\d,]+\.\d{2})(\s+CR\b)?", text, re.I)
+        total_due = Decimal(m.group(1).replace(",", "")) * (-1 if m[2] else 1) if m else None
 
         m = re.search(r"Minimum Amount due[^\n]*\n`?([\d,]+\.\d{2})", text, re.I)
         min_due = Decimal(m.group(1).replace(",", "")) if m else None
@@ -127,11 +133,34 @@ class IciciStatementParser:
         if m:
             period_start, period_end = _d(m.group(1)), _d(m.group(2))
 
-        m = re.search(r"Previous Balance Purchases.*?\n`[\d,]+\.\d{2} `([\d,]+\.\d{2})", text, re.S)
+        m = re.search(r"Previous Balance Purchases.*?\n`[\d,]+\.\d{2}(?:\s+CR)?\s+`([\d,]+\.\d{2})", text, re.S)
         total_spend = Decimal(m.group(1).replace(",", "")) if m else None
 
         items: list[StatementTxn] = []
-        for dm, desc, _points, amt, cr in _LINE.findall(text):
+        no_points = ("amazon" in label.lower() or bool(re.search(
+            r"Date SerNo\.\s+Transaction Details\s+Intl\.", text)))
+        # The first-page chart is beside the transaction table. pdfplumber can
+        # prepend chart labels ("Others-23% Dining-6%") to genuine rows. Anchor
+        # on date + bank serial, not the left edge of the whole page. A loan
+        # schedule has date + another date, so it cannot satisfy this anchor.
+        rows = []
+        row_card = None
+        for line in text.splitlines():
+            identity = re.search(r"\b\d{4}X{4,}(\d{4})\b", line)
+            if identity:
+                row_card = identity[1]
+            anchor = _DATE_SERIAL.search(line)
+            if not anchor:
+                continue
+            matched = (_NO_POINTS_LINE if no_points else _LINE).fullmatch(line[anchor.start():])
+            if matched:
+                values = matched.groups()
+                if no_points:
+                    dm, desc, amt, cr = values
+                else:
+                    dm, desc, _points, amt, cr = values
+                rows.append((dm, desc, amt, cr, row_card))
+        for dm, desc, amt, cr, row_card in rows:
             try:
                 txn_date = datetime.strptime(dm, "%d/%m/%Y").date()
             except ValueError:
@@ -142,6 +171,7 @@ class IciciStatementParser:
                     description=desc.strip(),
                     amount=Decimal(amt.replace(",", "")),
                     direction="credit" if cr else "debit",
+                    card_last4=row_card,
                 )
             )
 

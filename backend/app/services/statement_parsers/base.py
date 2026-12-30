@@ -19,6 +19,9 @@ class StatementTxn:
     amount: Decimal  # positive magnitude
     direction: str  # "debit" | "credit"
     txn_time: time | None = None  # local card-statement time when the PDF provides it
+    # A statement can itemise an old/replaced card alongside its primary card.
+    # Preserve the printed row section identity; do not assume equivalence.
+    card_last4: str | None = None
 
 
 @dataclass

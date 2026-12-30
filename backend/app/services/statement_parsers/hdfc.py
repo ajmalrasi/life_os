@@ -21,6 +21,9 @@ _LINE = re.compile(
     re.M,
 )
 _POINTS_TAIL = re.compile(r"\s*\+\s*\d+\s*$")
+_LEGACY_LINE = re.compile(
+    r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+([\d,]+\.\d{2})\s*(Cr)?\s*$", re.I
+)
 
 
 def _d(raw: str, fmt: str) -> date | None:
@@ -35,6 +38,8 @@ class HdfcStatementParser:
     gmail_query = "from:Emailstatements.cards@hdfcbank.bank.in has:attachment"
 
     def parse(self, text: str, filename: str = "") -> ParsedStatement:
+        if re.search(r"Statement Date:\s*\d{2}/\d{2}/\d{4}", text):
+            return self._parse_legacy(text)
         m = re.search(r"^(.*?Credit Card) Statement", text)
         label = ("HDFC " + m.group(1).replace("HDFC Bank", "").strip()) if m else "HDFC Card"
 
@@ -81,6 +86,7 @@ class HdfcStatementParser:
                     amount=Decimal(amt.replace(",", "")),
                     direction=direction,
                     txn_time=datetime.strptime(tm, "%H:%M").time(),
+                    card_last4=last4,
                 )
             )
 
@@ -97,3 +103,46 @@ class HdfcStatementParser:
             total_spend=total_spend,
             line_items=items,
         )
+
+    def _parse_legacy(self, text: str) -> ParsedStatement:
+        """Older Millennia PDFs: date-only rows and a trailing Cr marker.
+
+        Only transaction sections are eligible. Loan schedules, reward tables
+        and due-date summary rows must never become purchases. No billing
+        period or clock time is inferred where the source does not print one.
+        """
+        header = re.split(r"Domestic Transactions|International Transactions", text, maxsplit=1)[0]
+        m = re.search(r"^(.*?Credit Card) Statement", header)
+        label = "HDFC " + m[1].strip() if m else "HDFC Card"
+        m = re.search(r"Card No:\s*([0-9Xx* ]+)", header)
+        suffix = re.search(r"(\d{4})\s*$", m[1]) if m else None
+        last4 = suffix[1] if suffix else None
+        m = re.search(r"Statement Date:\s*(\d{2}/\d{2}/\d{4})", header)
+        statement_date = _d(m[1], "%d/%m/%Y") if m else None
+        m = re.search(r"(\d{2}/\d{2}/\d{4})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*(?:\n|$)", header)
+        due_date = _d(m[1], "%d/%m/%Y") if m else None
+        total_due = Decimal(m[2].replace(",", "")) if m else None
+        min_due = Decimal(m[3].replace(",", "")) if m else None
+        m = re.search(r"Account Summary[\s\S]*?\n([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+"
+                      r"([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})", header)
+        total_spend = Decimal(m[3].replace(",", "")) if m else None
+        items = []
+        active = False
+        for line in text.splitlines():
+            line = line.strip()
+            if re.match(r"(?:Domestic|International) Transactions", line, re.I):
+                active = True
+                continue
+            if re.match(r"(?:Page \d|Cash points|Rewards Program|GST Summary|Merchant EMI Loan|Important Information)", line, re.I):
+                active = False
+            match = _LEGACY_LINE.match(line) if active else None
+            if match:
+                dm, description, amount, credit = match.groups()
+                day = _d(dm, "%d/%m/%Y")
+                if day:
+                    items.append(StatementTxn(day, description.strip(), Decimal(amount.replace(",", "")),
+                                              "credit" if credit else "debit", card_last4=last4))
+        return ParsedStatement(bank=self.bank, card_label=label, card_last4=last4,
+                               statement_date=statement_date, period_start=None, period_end=None,
+                               due_date=due_date, total_due=total_due, min_due=min_due,
+                               total_spend=total_spend, line_items=items)

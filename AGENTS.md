@@ -1,3 +1,7 @@
+## DeepSeek full-row validation update (2026-11-01)
+
+DeepSeek v4.1 Flash 1017 independently extracted 2,527 source-bound imported transaction emails from Oct 2023–Apr 2026. The core comparison found 2,326 exact matches and 125 rows requiring review (including 41 with no completed transaction and 35 uncertain). Only quote-supported counterparty/reference corrections among exact core matches were applied. 1,023 existing rows were updated in place (966 counterparties, 655 references; 598 overlap); one candidate linked to reconciliation/adjustment was held. No inserts/deletes; ledger remains 4,322 rows, duplicate source IDs 0. Core transaction fields, row IDs, categories, user overrides, and dedup keys were preserved. The target set excluded the review rows. Private audit: Mac `/Users/ajmalrasi/lifeos-private/spending-history/2026-11-01-deepseek-reextract/run-2`; pre-update Jetson snapshot/SQL: `/home/ajmalrasi/lifeos-maintenance/spending-history/2026-11-01-deepseek-transaction-update/`. This scope stops at Apr 2026; no statement-PDF reconciliation occurred.
+
 ## HDFC UPI account-suffix correction (2026-11-01)
 
 DeepSeek v4.1 Flash reviewed 767 staged held HDFC UPI candidates in 48 requests
