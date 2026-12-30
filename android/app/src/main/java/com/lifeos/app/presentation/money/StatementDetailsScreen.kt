@@ -266,7 +266,7 @@ private fun StatementSummaryCard(
     onTogglePaid: () -> Unit,
     dateFormat: DateTimeFormatter,
 ) {
-    val statusColor = when (statement.status) {
+    val statusColor = when (if (statement.zeroBalance) "paid" else statement.status) {
         "paid" -> LifeOsColors.Positive
         "overdue" -> LifeOsColors.Warning
         else -> LifeOsColors.Primary
@@ -305,7 +305,7 @@ private fun StatementSummaryCard(
                 }
                 Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.14f)) {
                     Text(
-                        statement.status.replaceFirstChar { it.uppercase() },
+                        if (statement.zeroBalance) "No payment due" else statement.status.replaceFirstChar { it.uppercase() },
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -324,42 +324,44 @@ private fun StatementSummaryCard(
             if (period.isNotBlank()) {
                 Text("Statement period  $period", style = MaterialTheme.typography.bodySmall, color = LifeOsColors.OnSurfaceMuted)
             }
-            HorizontalDivider(thickness = 0.5.dp, color = LifeOsColors.SurfaceBorder)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        "Payment status",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LifeOsColors.OnSurfaceMuted,
-                    )
-                    Text(
-                        if (statement.status == "paid") "Marked paid" else "Not marked paid",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = if (statement.status == "paid") LifeOsColors.Positive else LifeOsColors.OnBackground,
-                    )
-                }
-                TextButton(
-                    onClick = if (statement.status == "paid") onTogglePaid else ({ confirmPaid = true }),
-                    enabled = !savingPaid,
+            if (!statement.zeroBalance) {
+                HorizontalDivider(thickness = 0.5.dp, color = LifeOsColors.SurfaceBorder)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        when {
-                            savingPaid -> "Saving…"
-                            statement.status == "paid" -> "Mark unpaid"
-                            else -> "Mark paid"
-                        }
-                    )
+                    Column {
+                        Text(
+                            "Payment status",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LifeOsColors.OnSurfaceMuted,
+                        )
+                        Text(
+                            if (statement.status == "paid") "Marked paid" else "Not marked paid",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (statement.status == "paid") LifeOsColors.Positive else LifeOsColors.OnBackground,
+                        )
+                    }
+                    TextButton(
+                        onClick = if (statement.status == "paid") onTogglePaid else ({ confirmPaid = true }),
+                        enabled = !savingPaid,
+                    ) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            when {
+                                savingPaid -> "Saving…"
+                                statement.status == "paid" -> "Mark unpaid"
+                                else -> "Mark paid"
+                            }
+                        )
+                    }
                 }
             }
         }

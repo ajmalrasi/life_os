@@ -34,6 +34,20 @@ enum class TransactionSort { RECENT, OLDEST, HIGHEST, LOWEST }
 
 internal val EMI_SPEND_CATEGORIES = setOf("emi", "emi_fees")
 
+internal val CardStatement.zeroBalance: Boolean
+    get() = totalDue?.signum() == 0
+
+/** Choose the newest statement before checking its balance or payment state. */
+internal fun billedStatements(statements: List<CardStatement>, today: LocalDate): List<CardStatement> =
+    statements
+        .groupBy { it.bank to (it.cardLast4 ?: it.cardLabel) }
+        .values
+        .map { history -> history.maxBy { it.statementDate ?: it.dueDate ?: LocalDate.MIN } }
+        .filter { it.zeroBalance || it.paidAt != null || it.dueDate?.isBefore(today) != true }
+        .sortedBy { it.dueDate ?: LocalDate.MAX }
+
+internal fun CardStatement.awaitingPayment() = paidAt == null && (totalDue?.signum() ?: 0) > 0
+
 data class MoneyUiState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -63,6 +77,7 @@ data class MoneyUiState(
     val nextDueDate: LocalDate? = null,
     /** Per-card statements with an outstanding due, soonest due date first. */
     val cardDues: List<CardStatement> = emptyList(),
+    val billedCards: List<CardStatement> = emptyList(),
     /** Per-card open billing cycles, computed by the backend and cached in Room. */
     val currentCardCycles: List<CurrentCardCycle> = emptyList(),
     val repaymentDebit: Transaction? = null,
@@ -123,15 +138,11 @@ class MoneyViewModel @Inject constructor(
         viewModelScope.launch {
             repository.observeStatements(STATEMENT_CACHE_MONTHS).collect { statements ->
                 val today = LocalDate.now()
-                val active = statements
-                    .filter { statement ->
-                        statement.paidAt == null &&
-                            !(statement.dueDate?.isBefore(today) ?: false) &&
-                            (statement.totalDue ?: BigDecimal.ZERO) > BigDecimal.ZERO
-                    }
-                    .sortedBy { statement -> statement.dueDate ?: LocalDate.MAX }
+                val billed = billedStatements(statements, today)
+                val active = billed.filter { it.awaitingPayment() }
                 _state.update {
                     it.copy(
+                        billedCards = billed,
                         cardDues = active,
                         totalDue = active.fold(BigDecimal.ZERO) { total, statement ->
                             total + (statement.totalDue ?: BigDecimal.ZERO)

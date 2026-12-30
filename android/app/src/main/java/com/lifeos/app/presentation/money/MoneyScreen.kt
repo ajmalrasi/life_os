@@ -731,8 +731,8 @@ fun MoneyScreen(
                         MoneySection.CARDS -> {
                             item {
                                 CardsSummary(
-                                    billedTotal = state.totalDue ?: BigDecimal.ZERO,
-                                    billedCount = state.cardDues.size,
+                                    billedTotal = state.billedCards.filter { it.awaitingPayment() }.sumOf { it.totalDue ?: BigDecimal.ZERO },
+                                    billedCount = state.billedCards.size,
                                     currentTotal = state.currentCardCycles.sumOf { it.currentSpend },
                                 )
                                 Spacer(Modifier.height(16.dp))
@@ -771,13 +771,13 @@ fun MoneyScreen(
                             item {
                                 MoneySectionHeading(
                                     title = "Already billed",
-                                    subtitle = "Statements awaiting payment",
+                                    subtitle = "Latest statements · ${state.billedCards.count { it.awaitingPayment() }} awaiting payment",
                                 )
-                                if (state.cardDues.isEmpty()) {
-                                    EmptyInlineMessage("No card bills are currently due.")
+                                if (state.billedCards.isEmpty()) {
+                                    EmptyInlineMessage("No current statements recorded.")
                                 } else {
                                     Column {
-                                        state.cardDues.forEach { card ->
+                                        state.billedCards.forEach { card ->
                                             BilledCardRow(card, onOpenStatement)
                                         }
                                     }
@@ -1687,18 +1687,23 @@ private fun CardSummaryTile(label: String, amount: String, supporting: String, m
 private fun BilledCardRow(card: CardStatement, onOpenStatement: (Int) -> Unit) {
     val today = LocalDate.now()
     val days = card.dueDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
-    val urgent = days != null && days in 0..7
+    val urgent = card.awaitingPayment() && days != null && days in 0..7
     CreditCardRow(
         label = card.cardLabel + (card.cardLast4?.let { " ····$it" } ?: ""),
-        supporting = card.dueDate?.let {
-            val dayCopy = when (days) {
-                0L -> "today"
-                1L -> "tomorrow"
-                else -> if (urgent) "$days days" else null
-            }
-            listOfNotNull("Due ${it.format(DateTimeFormatter.ofPattern("dd MMM"))}", dayCopy).joinToString(" · ")
-        } ?: "Due date unavailable",
-        amount = (card.totalDue ?: BigDecimal.ZERO).rupees(),
+        supporting = when {
+            card.zeroBalance -> "No payment due"
+            card.paidAt != null -> "Paid"
+            card.totalDue == null -> "Amount unavailable"
+            else -> card.dueDate?.let {
+                val dayCopy = when (days) {
+                    0L -> "today"
+                    1L -> "tomorrow"
+                    else -> if (urgent) "$days days" else null
+                }
+                listOfNotNull("Due ${it.format(DateTimeFormatter.ofPattern("dd MMM"))}", dayCopy).joinToString(" · ")
+            } ?: "Due date unavailable"
+        },
+        amount = card.totalDue?.rupees() ?: "—",
         urgent = urgent,
         onClick = { onOpenStatement(card.id) },
     )
