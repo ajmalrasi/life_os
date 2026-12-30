@@ -360,7 +360,7 @@ UPI/John Doe/repay
 
 
 def test_reconcile_lend_return_and_transfers(client):
-    from datetime import date
+    from datetime import date, timedelta
     from decimal import Decimal
 
     from app.database import SessionLocal
@@ -368,6 +368,7 @@ def test_reconcile_lend_return_and_transfers(client):
     from app.services.expense_parsers.base import ParsedTxn
     from app.services.reconcile import run_reconciliation
 
+    previous_month = date.today().replace(day=1) - timedelta(days=1)
     with SessionLocal() as db:
         repo = ExpenseRepository(db)
 
@@ -378,10 +379,10 @@ def test_reconcile_lend_return_and_transfers(client):
                 message_id="m-" + key, dedup_key=key,
             )
 
-        put(date(2026, 5, 1), "5000.00", "debit", "UPI-SHIHAB K P", "d1")      # lent
-        put(date(2026, 5, 9), "5000.00", "credit", "Mr SHIHAB K P", "c1")      # returned
-        put(date(2026, 5, 2), "777.00", "debit", "UPI-ZOMATO", "d2")           # real spend
-        put(date(2026, 5, 3), "17843.00", "debit", "BBPS CC PAYMENT DP01", "d3")  # transfer
+        put(previous_month.replace(day=1), "5000.00", "debit", "UPI-SHIHAB K P", "d1")      # lent
+        put(previous_month.replace(day=9), "5000.00", "credit", "Mr SHIHAB K P", "c1")      # returned
+        put(previous_month.replace(day=2), "777.00", "debit", "UPI-ZOMATO", "d2")           # real spend
+        put(previous_month.replace(day=3), "17843.00", "debit", "BBPS CC PAYMENT DP01", "d3")  # transfer
         db.commit()
         report = run_reconciliation(db)
         assert report.transfers_tagged == 1
@@ -565,7 +566,7 @@ def test_reconcile_returns_ignores_institutional_descriptors(client):
     """Two ACH clearing-house debits/credits with identical generic text must
     NOT be paired as lend/return — that text is printed for every transaction
     on that rail, not evidence of a specific person returning money."""
-    from datetime import date
+    from datetime import date, timedelta
     from decimal import Decimal
 
     from app.database import SessionLocal
@@ -573,15 +574,16 @@ def test_reconcile_returns_ignores_institutional_descriptors(client):
     from app.services.expense_parsers.base import ParsedTxn
     from app.services.reconcile import reconcile_returns
 
+    previous_month = date.today().replace(day=1) - timedelta(days=1)
     with SessionLocal() as db:
         repo = ExpenseRepository(db)
         repo.upsert(
-            ParsedTxn(txn_date=date(2026, 6, 1), amount=Decimal("53000.00"), direction="debit",
+            ParsedTxn(txn_date=previous_month.replace(day=1), amount=Decimal("53000.00"), direction="debit",
                       source="bank_account", counterparty="ACH D- Indian Clearing"),
             message_id="m-ach-d", dedup_key="ach-d",
         )
         repo.upsert(
-            ParsedTxn(txn_date=date(2026, 6, 20), amount=Decimal("53000.00"), direction="credit",
+            ParsedTxn(txn_date=previous_month.replace(day=20), amount=Decimal("53000.00"), direction="credit",
                       source="bank_account", counterparty="ACH D- Indian Clearing"),
             message_id="m-ach-c", dedup_key="ach-c",
         )
