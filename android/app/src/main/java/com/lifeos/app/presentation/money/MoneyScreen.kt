@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -500,6 +502,21 @@ fun MoneyScreen(
         )
     }
 
+    state.billSelection?.let { selection ->
+        MarkBillsPaidDialog(
+            bills = state.billedCards.filter { it.awaitingPayment() },
+            selection = selection,
+            onSelect = viewModel::selectBills,
+            onConfirm = viewModel::markSelectedPaid,
+        )
+    }
+    LaunchedEffect(state.billsMarkedPaid) {
+        val count = state.billsMarkedPaid
+        if (count > 0) {
+            snackbarHostState.showSnackbar("$count bill${if (count == 1) "" else "s"} marked paid")
+            viewModel.clearPaidNotice()
+        }
+    }
     LaunchedEffect(state.completedRepayment?.id) {
         val repayment = state.completedRepayment ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
@@ -771,7 +788,9 @@ fun MoneyScreen(
                             item {
                                 MoneySectionHeading(
                                     title = "Already billed",
-                                    subtitle = "Latest statements · ${state.billedCards.count { it.awaitingPayment() }} awaiting payment",
+                                    subtitle = "${state.billedCards.count { it.awaitingPayment() }} awaiting payment",
+                                    action = if (state.billedCards.any { it.awaitingPayment() }) "Mark paid" else null,
+                                    onAction = { viewModel.selectBills(emptySet()) },
                                 )
                                 if (state.billedCards.isEmpty()) {
                                     EmptyInlineMessage("No current statements recorded.")
@@ -1134,7 +1153,7 @@ private fun MoneySectionHeading(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = LifeOsColors.OnBackground)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = LifeOsColors.OnSurfaceMuted)
         }
@@ -1681,6 +1700,74 @@ private fun CardSummaryTile(label: String, amount: String, supporting: String, m
             Text(supporting, style = MaterialTheme.typography.labelSmall, color = LifeOsColors.OnSurfaceMuted)
         }
     }
+}
+
+@Composable
+private fun MarkBillsPaidDialog(
+    bills: List<CardStatement>,
+    selection: BillSelection,
+    onSelect: (Set<Int>?) -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val selected = bills.filter { it.id in selection.ids }
+    val allSelected = bills.isNotEmpty() && selected.size == bills.size
+    val total = selected.sumOf { it.totalDue ?: BigDecimal.ZERO }
+    val enabled = !selection.saving
+    AlertDialog(
+        onDismissRequest = { if (enabled) onSelect(null) },
+        title = { Text("Mark cards as paid") },
+        text = {
+            Column {
+                Text("Choose bills you’ve already paid. This only updates LifeOS.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${selected.size} selected", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        enabled = enabled && bills.isNotEmpty(),
+                        onClick = { onSelect(if (allSelected) emptySet() else bills.map { it.id }.toSet()) },
+                    ) { Text(if (allSelected) "Clear all" else "Select all") }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    bills.forEach { card ->
+                        val checked = card.id in selection.ids
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .toggleable(checked, enabled = enabled, role = Role.Checkbox) { include ->
+                                    onSelect(if (include) selection.ids + card.id else selection.ids - card.id)
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                                Text(card.cardLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    listOfNotNull(
+                                        card.cardLast4?.let { "····$it" },
+                                        card.dueDate?.format(DateTimeFormatter.ofPattern("'Due' dd MMM")),
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            Text(card.totalDue?.rupees(2) ?: "—", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (selection.failed > 0 && enabled) {
+                    Text("Couldn’t save ${selection.failed}. Retry the selected bills.", color = LifeOsColors.Warning)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Selected total")
+                    Text(total.rupees(2), fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = { TextButton(enabled = enabled, onClick = { onSelect(null) }) { Text("Cancel") } },
+        confirmButton = {
+            Button(enabled = enabled && selected.isNotEmpty(), onClick = onConfirm) {
+                Text(if (selection.saving) "Saving…" else "Mark paid")
+            }
+        },
+    )
 }
 
 @Composable

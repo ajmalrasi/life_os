@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -47,6 +48,12 @@ internal fun billedStatements(statements: List<CardStatement>, today: LocalDate)
         .sortedBy { it.dueDate ?: LocalDate.MAX }
 
 internal fun CardStatement.awaitingPayment() = paidAt == null && (totalDue?.signum() ?: 0) > 0
+
+data class BillSelection(
+    val ids: Set<Int> = emptySet(),
+    val saving: Boolean = false,
+    val failed: Int = 0,
+)
 
 data class MoneyUiState(
     val loading: Boolean = true,
@@ -78,6 +85,8 @@ data class MoneyUiState(
     /** Per-card statements with an outstanding due, soonest due date first. */
     val cardDues: List<CardStatement> = emptyList(),
     val billedCards: List<CardStatement> = emptyList(),
+    val billSelection: BillSelection? = null,
+    val billsMarkedPaid: Int = 0,
     /** Per-card open billing cycles, computed by the backend and cached in Room. */
     val currentCardCycles: List<CurrentCardCycle> = emptyList(),
     val repaymentDebit: Transaction? = null,
@@ -167,6 +176,45 @@ class MoneyViewModel @Inject constructor(
 
     fun setSection(section: MoneySection) {
         _state.update { it.copy(section = section, selectedCategory = null) }
+    }
+
+    fun selectBills(ids: Set<Int>?) {
+        _state.update { state ->
+            if (state.billSelection?.saving == true) state
+            else state.copy(billSelection = ids?.let { BillSelection(it) })
+        }
+    }
+
+    fun clearPaidNotice() {
+        _state.update { it.copy(billsMarkedPaid = 0) }
+    }
+
+    fun markSelectedPaid() {
+        val snapshot = state.value
+        val selection = snapshot.billSelection ?: return
+        if (selection.saving) return
+        val bills = snapshot.billedCards.filter { it.id in selection.ids && it.awaitingPayment() }
+        if (bills.isEmpty()) return
+        _state.update { it.copy(billSelection = selection.copy(saving = true)) }
+        viewModelScope.launch {
+            // Each successful update also writes Room. Keep only failures selected for retry.
+            val failed = mutableSetOf<Int>()
+            for (bill in bills) {
+                try {
+                    repository.updateStatementPaid(bill.id, paid = true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failed.add(bill.id)
+                }
+            }
+            _state.update {
+                it.copy(
+                    billSelection = if (failed.isEmpty()) null else BillSelection(failed, failed = failed.size),
+                    billsMarkedPaid = bills.size - failed.size,
+                )
+            }
+        }
     }
 
     fun setTransactionSort(sort: TransactionSort) {
