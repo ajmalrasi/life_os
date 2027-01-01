@@ -60,7 +60,7 @@ _CATEGORY_RULES: list[tuple[str, re.Pattern]] = [
     # Explicit tax payments take precedence over the generic GST/fee rule;
     # ordinary card-statement GST and surcharge lines remain EMI fees.
     ("taxes", re.compile(r"income\s*tax|property\s*tax|advance\s*tax|self\s*assessment\s*tax|tax\s*payment|gst\s*payment|tax\s*dept|government\s*fee|govt\s*fee|challan|municipal", re.I)),
-    ("emi_fees", re.compile(r"gst|igst|fee|interest|surcharge|markup", re.I)),
+    ("emi_fees", re.compile(r"gst|igst|\bfees?\b|interest|surcharge|markup", re.I)),
     ("travel", re.compile(r"bus|irctc|uber|ola|rapido|airline|flight|agoda|makemytrip|goibibo|oyo|redbus", re.I)),
 ]
 

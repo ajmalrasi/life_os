@@ -38,6 +38,15 @@ def _add_txn(counterparty: str, amount: str = "100.00", direction: str = "debit"
 # --- categorizer unit behaviour -------------------------------------------------
 
 
+def test_fee_requires_a_whole_word(client):
+    with SessionLocal() as db:
+        categorize = build_categorizer(db)
+    assert categorize("SAFEER ALI P") == "other"
+    assert categorize("COFFEE") == "other"
+    assert categorize("Processing fee") == "emi_fees"
+    assert categorize("Late fees") == "emi_fees"
+
+
 def test_substring_label_matches_case_insensitively(client):
     _add_label(pattern="SHIHAB", category="friends", match_type="substring")
     with SessionLocal() as db:
